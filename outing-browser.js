@@ -1,7 +1,9 @@
+import {compareRankedSpots,openingForDate,normalizeSpot} from './outing-model.js';
+import {outingConfig} from './outing-config.js';
 const normalized = value => String(value ?? '').normalize('NFKC').toLocaleLowerCase('ja').trim();
 export function filterOutings(items, filters = {}) {
   const terms=normalized(filters.query).split(/\s+/).filter(Boolean);
-  const result=items.filter(place=>{
+  const result=items.map(normalizeSpot).filter(place=>{
     const text=normalized([place.name,place.area,place.address,place.category,place.memo].join(' '));
     if(!terms.every(term=>text.includes(term)))return false;
     if(filters.status==='favorite' && !place.favorite)return false;
@@ -10,14 +12,14 @@ export function filterOutings(items, filters = {}) {
     if(filters.petting && !place.petting)return false;
     if(filters.area && place.area!==filters.area)return false;
     if(filters.hideVisited && place.visited)return false;
-    if(filters.type && place.type!==filters.type)return false;
+    if(filters.type && place.type!==normalizeSpot({type:filters.type}).type)return false;
     if(filters.category && place.category!==filters.category)return false;
     if(filters.drive!=='' && filters.drive!=null && (place.drive_minutes==null || Number(place.drive_minutes)>Number(filters.drive)))return false;
     if(filters.budget!=='' && filters.budget!=null && (place.budget_per_person==null || Number(place.budget_per_person)>Number(filters.budget)))return false;
     return true;
   });
   return result.sort((a,b)=>{
-    if(filters.sort==='recommended')return (b.score??0)-(a.score??0)||(a.drive_minutes??Infinity)-(b.drive_minutes??Infinity)||a.name.localeCompare(b.name,'ja');
+    if(filters.sort==='recommended')return compareRankedSpots(a,b);
     if(filters.sort==='drive')return (a.drive_minutes??Infinity)-(b.drive_minutes??Infinity)||a.name.localeCompare(b.name,'ja');
     if(filters.sort==='budget')return (a.budget_per_person??Infinity)-(b.budget_per_person??Infinity)||a.name.localeCompare(b.name,'ja');
     return Number(!!b.favorite)-Number(!!a.favorite)||a.name.localeCompare(b.name,'ja');
@@ -77,12 +79,13 @@ export function createOutingBrowser(root, actions) {
     const metrics=el('div','outing-metrics');
     metrics.append(el('span','',place.drive_minutes==null?'移動時間未登録':`東戸塚から車で約${Math.round(place.drive_minutes/5)*5}分`),el('span','',place.budget_per_person==null?'予算未登録':Number(place.budget_per_person)===0?'無料':`¥${Number(place.budget_per_person).toLocaleString('ja-JP')} / 人`));
     card.append(header,badges,metrics);
-    if(place.weather){const w=place.weather;card.append(el('p','outing-local-weather',`現地は${w.label} · ${w.high??'—'}℃ / ${w.low??'—'}℃ · 降水確率${w.precipProb==null?'提供なし':w.precipProb+'%'}`));}
+    if(place.weather){const w=place.weather;card.append(el('p','outing-local-weather',`現地は${w.label} · ${w.high??'—'}℃ / ${w.low??'—'}℃ · 降水確率${w.precipProb==null?'提供なし':w.precipProb+'%'} · 降水量${w.precipMm??'—'}mm · 風速${w.windKmh??'—'}km/h`));}
     else card.append(el('p','outing-local-weather is-unknown',place.usesOriginWeather?'現地予報未取得 · 東戸塚の予報を参考にしています':'現地の天気予報は未取得です'));
     if(place.highlight||place.memo)card.append(el('p','outing-place-memo',place.highlight||place.memo));
     if(place.reasons){const reasons=el('ul','outing-reasons');place.reasons.forEach(reason=>reasons.append(el('li','',reason)));card.append(reasons);}
     // Opening times are shown only when a verified value is supplied.
-    if(place.hoursSat||place.hoursSun)card.append(el('p','muted',`土曜 ${place.hoursSat||'未確認'} / 日曜 ${place.hoursSun||'未確認'}`));
+    const opening=openingForDate(place,place.selectedDate||new Date().toISOString().slice(0,10));
+    card.append(el('p','outing-selected-hours',`選択日の営業時間：${opening||'未確認（公式サイトでご確認ください）'}`));
     const visit=button(place.albumCount?'✓ アルバムに記録あり':place.visited?'✓ 行った':'✓ 行ったを記録','outing-visit',()=>actions.update(place,'visited',!(place.manualVisited??place.visited)));visit.setAttribute('aria-pressed',String(!!place.visited));visit.disabled=!!place.albumCount;card.append(visit);
     const links=el('div','outing-place-links');
     for(const [label,url] of [['地図',actions.map(place)],['車のルート',actions.route(place)]]){
@@ -95,10 +98,16 @@ export function createOutingBrowser(root, actions) {
     const more=el('details','outing-place-more');more.append(el('summary','','訪問の記録・詳細'));
     if(place.catalogOnly)more.append(el('p','muted',place.source));
     if(place.website){try{const url=new URL(place.website);if(url.protocol==='https:'){const official=el('a','','公式サイト ↗');official.href=url.href;official.target='_blank';official.rel='noopener';links.append(official);}}catch{}}
+    if(place.coordinateNote)more.append(el('p','muted',place.coordinateNote));
     if(place.photo?.credit)more.append(el('p','muted',`写真：${place.photo.credit}`));
-    if(place.hoursSat==null&&place.hoursSun==null)more.append(el('p','muted','営業時間・休業日・料金は未確認です。施設の公式情報をご確認ください。'));
+    more.append(el('p','muted',`土曜：${place.hoursSat??'未確認'} / 日曜：${place.hoursSun??'未確認'}`));
+    more.append(el('p','muted',`料金目安：${place.priceNote??(place.priceLevel==null?'未確認':outingConfig.priceLevels[place.priceLevel]??String(place.priceLevel))}`));
+    if(place.distKm!=null)more.append(el('p','muted',`東戸塚から約${place.distKm}km`));
+    if(place.highlight)more.append(el('p','muted',`見どころ：${place.highlight}`));
+    if(place.information_source){try{const url=new URL(place.information_source);if(url.protocol==='https:'){const source=el('a','','施設情報の確認元 ↗');source.href=url.href;source.target='_blank';source.rel='noopener';more.append(source);}}catch{}}
+    if(place.infoCheckedAt)more.append(el('p','muted',`施設情報確認：${place.infoCheckedAt}（営業・料金の変更や臨時休業は公式情報をご確認ください）`));
     if(place.rating!=null)more.append(el('p','muted',`口コミ評価 ${place.rating}${place.ratingCount!=null?'（'+place.ratingCount+'件）':''}`));
-    if(place.address)more.append(el('p','muted',place.address));
+    more.append(el('p','muted',`住所：${place.address??'未確認'}`));
     const controls=el('div','outing-place-controls');
     controls.append(button(place.albumCount?'訪問の手動設定を切り替える':place.visited?'未訪問に戻す':'訪問済みにする','secondary',()=>actions.update(place,'visited',!(place.manualVisited??place.visited))),...(!place.catalogOnly?[button('候補を削除','outing-delete',()=>actions.remove(place))]:[]));
     more.append(controls);card.append(more);return card;

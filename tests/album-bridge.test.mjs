@@ -33,3 +33,8 @@ test('cloud RPC rejects other frames/accounts and drops late replies after logou
  handler({origin:location.origin,source:{},data:request});handler({origin:location.origin,source:frame.contentWindow,data:{...request,owner:'two'}});await Promise.resolve();assert.equal(calls.length,0);
  handler({origin:location.origin,source:frame.contentWindow,data:request});await Promise.resolve();assert.equal(calls[0][0],'one');bridge.setOwner(null);finish([{id:'private'}]);await new Promise(resolve=>setTimeout(resolve,0));assert.ok(!messages.some(m=>m.type==='family-album-response'));
 });
+test('a saved venue and catalog alias share album counts without double-counting',()=>{
+ const place={id:'saved-uuid',catalogId:'zoorasia',name:'ズーラシア',visited:false};
+ const result=withAlbumVisits([place],{'outing:saved-uuid':1,'outing:zoorasia':2})[0];assert.equal(result.albumCount,3);assert.equal(result.visited,true);
+ assert.equal(withAlbumVisits([{...place,catalogId:'saved-uuid'}],{'outing:saved-uuid':1})[0].albumCount,1);
+});

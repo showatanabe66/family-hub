@@ -23,12 +23,12 @@ const appBox = $("app");
 function message(id, text) { $(id).textContent = text; }
 
 function mapSearchUrl(place) {
-  const q = place.address || place.name;
+  const q = place.latitude!=null&&place.longitude!=null?`${place.latitude},${place.longitude}`:place.address||place.name;
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
 }
 function mapDirectionsUrl(place) {
-  const q = place.address || place.name;
-  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(q)}&travelmode=driving`;
+  const q = place.latitude!=null&&place.longitude!=null?`${place.latitude},${place.longitude}`:place.address||place.name;
+  return `https://www.google.com/maps/dir/?api=1&origin=%E6%9D%B1%E6%88%B8%E5%A1%9A%E9%A7%85&destination=${encodeURIComponent(q)}&travelmode=driving`;
 }
 
 let albumCounts={}, currentOutings=[],activeOutingOwner=null;

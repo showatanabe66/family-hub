@@ -4,7 +4,7 @@ export function createAlbumBridge(frame, onCounts, cloud) {
   const send=()=>{if(owner)frame.contentWindow?.postMessage({type:'family-album-context',places,active:document.querySelector('[data-view="album"]')?.getAttribute('aria-pressed')==='true'},location.origin);};
   function open(place, mode='new') {
     document.querySelector('[data-view="album"]').click();
-    pending={type:'family-album-open',id:`outing:${place.id}`,mode};
+    pending={type:'family-album-open',id:`outing:${place.catalogId||place.id}`,mode};
     send();frame.contentWindow?.postMessage(pending,location.origin);
   }
   window.addEventListener('message',event=>{
@@ -32,4 +32,4 @@ export function createAlbumBridge(frame, onCounts, cloud) {
     frame.src=`./album/index.html?owner=${encodeURIComponent(owner)}`;
   }};
 }
-export function withAlbumVisits(places, counts){return places.map(place=>({...place,manualVisited:!!place.visited,albumCount:counts[`outing:${place.id}`]||0,visited:!!place.visited||!!counts[`outing:${place.id}`]}));}
+export function withAlbumVisits(places, counts){return places.map(place=>({...place,manualVisited:!!place.visited,albumCount:(counts[`outing:${place.id}`]||0)+(place.catalogId&&place.catalogId!==place.id?counts[`outing:${place.catalogId}`]||0:0),visited:!!place.visited||!!counts[`outing:${place.id}`]||!!(place.catalogId&&counts[`outing:${place.catalogId}`])}));}
